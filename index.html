@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Фото-конвертер + PDF</title>
+<style>
+  :root{
+    --bg:#0f1220; --card:#1a1f33; --card2:#232946; --accent:#7c6cff; --accent2:#4dd6c1;
+    --text:#eef1ff; --muted:#9aa3c7; --danger:#ff6b7a;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; min-height:100vh; padding:24px;}
+  .wrap{max-width:960px; margin:0 auto;}
+  h1{font-size:1.7rem; margin-bottom:6px;}
+  .sub{color:var(--muted); margin-bottom:20px; font-size:.95rem;}
+  .card{background:var(--card); border-radius:16px; padding:20px; margin-bottom:16px; box-shadow:0 8px 24px rgba(0,0,0,.25);}
+  .drop{border:2px dashed #4a5385; border-radius:14px; padding:38px 16px; text-align:center; cursor:pointer; transition:.2s;}
+  .drop:hover,.drop.over{border-color:var(--accent); background:rgba(124,108,255,.08);}
+  .drop .big{font-size:2.2rem;}
+  .drop p{color:var(--muted); margin-top:6px; font-size:.9rem;}
+  input[type=file]{display:none;}
+  .row{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-top:14px;}
+  .field{display:flex; flex-direction:column; gap:4px;}
+  .field label{font-size:.8rem; color:var(--muted);}
+  select,button{font:inherit;}
+  select{background:var(--card2); color:var(--text); border:1px solid #3a4270; border-radius:8px; padding:8px 12px; outline:none;}
+  input[type=range]{accent-color:var(--accent);}
+  input[type=number]{background:var(--card2); color:var(--text); border:1px solid #3a4270; border-radius:8px; padding:8px; width:90px; outline:none;}
+  .btn{background:var(--accent); color:#fff; border:none; border-radius:10px; padding:10px 18px; cursor:pointer; font-weight:600; transition:.15s;}
+  .btn:hover{filter:brightness(1.15);}
+  .btn.green{background:var(--accent2); color:#08302b;}
+  .btn.ghost{background:var(--card2); color:var(--text); border:1px solid #3a4270;}
+  .btn.red{background:var(--danger); color:#2b0710;}
+  .btn:disabled{opacity:.4; cursor:not-allowed;}
+  #grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; margin-top:16px;}
+  .thumb{background:var(--card2); border-radius:12px; overflow:hidden; position:relative;}
+  .thumb img{width:100%; height:110px; object-fit:cover; display:block;}
+  .thumb .info{padding:8px; font-size:.72rem; color:var(--muted); word-break:break-all;}
+  .thumb .name{color:var(--text); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .thumb .x{position:absolute; top:6px; right:6px; background:rgba(0,0,0,.6); border:none; color:#fff; width:26px; height:26px; border-radius:50%; cursor:pointer; font-size:.9rem;}
+  .thumb .x:hover{background:var(--danger);}
+  .empty{color:var(--muted); text-align:center; padding:26px 0; font-size:.95rem;}
+  .status{margin-top:12px; color:var(--accent2); font-size:.9rem; min-height:1.2em;}
+  .progress{height:6px; background:var(--card2); border-radius:4px; overflow:hidden; margin-top:8px; display:none;}
+  .progress div{height:100%; width:0; background:var(--accent); transition:width .2s;}
+  a.dl{color:var(--accent2); text-decoration:none; font-weight:600;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🖼 Фото-конвертер + сборка в PDF</h1>
+  <p class="sub">Всё работает прямо в браузере — фото никуда не загружаются. Можно смело открывать с GitHub Pages.</p>
+
+  <div class="card">
+    <div class="drop" id="drop">
+      <div class="big">📁</div>
+      <div><b>Перетащите фото сюда</b> или нажмите, чтобы выбрать</div>
+      <p>JPG, PNG, WEBP, GIF, BMP — сколько угодно сразу</p>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" multiple>
+
+    <div class="row">
+      <div class="field">
+        <label>Формат</label>
+        <select id="fmt">
+          <option value="jpeg">JPG</option>
+          <option value="png">PNG</option>
+          <option value="webp">WEBP</option>
+        </select>
+      </div>
+      <div class="field" id="qField">
+        <label>Качество: <span id="qVal">90%</span></label>
+        <input type="range" id="quality" min="10" max="100" value="90">
+      </div>
+      <div class="field">
+        <label>Макс. сторона, px (0 — без сжатия)</label>
+        <input type="number" id="maxSide" value="0" min="0">
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="btn green" id="convertAll">🔄 Конвертировать все</button>
+      <button class="btn ghost" id="downloadAll">⬇ Скачать всё (по файлам)</button>
+      <button class="btn" id="makePdf">📄 Собрать в PDF</button>
+      <button class="btn red" id="clearAll">🗑 Очистить</button>
+    </div>
+    <div class="progress" id="progress"><div></div></div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card">
+    <div id="grid" class="empty">Пока пусто — добавьте фото 🙂</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const items = []; // {name, url(canvas dataURL/blob), w, h, converted}
+const $ = id => document.getElementById(id);
+const drop = $('drop'), fileInput = $('fileInput'), grid = $('grid'), statusEl = $('status');
+const fmtSel = $('fmt'), quality = $('quality'), qVal = $('qVal'), maxSide = $('maxSide');
+const progress = $('progress'), progressBar = progress.firstElementChild;
+
+quality.addEventListener('input', () => qVal.textContent = quality.value + '%');
+
+const isJpegOnly = () => fmtSel.value === 'jpeg';
+
+function setStatus(t){ statusEl.textContent = t; }
+
+/* ---------- Добавление файлов ---------- */
+function addFiles(files){
+  const imgs = [...files].filter(f => f.type.startsWith('image/'));
+  if(!imgs.length){ setStatus('Это не похоже на изображения 🤔'); return; }
+  let done = 0;
+  imgs.forEach(f => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        items.push({ name: f.name, src: e.target.result, w: img.width, h: img.height, converted: false, out: null, outName: null });
+        done++; if(done === imgs.length) render();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(f);
+  });
+}
+
+drop.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => { addFiles(e.target.files); fileInput.value = ''; });
+['dragover','dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+
+/* ---------- Отрисовка списка ---------- */
+function fmtSize(b){
+  return b > 1048576 ? (b/1048576).toFixed(2)+' МБ' : Math.round(b/1024)+' КБ';
+}
+function render(){
+  grid.classList.toggle('empty', !items.length);
+  grid.innerHTML = '';
+  if(!items.length){ grid.textContent = 'Пока пусто — добавьте фото 🙂'; return; }
+  items.forEach((it, i) => {
+    const d = document.createElement('div');
+    d.className = 'thumb';
+    d.innerHTML = `<button class="x" title="Удалить">✕</button>
+      <img src="${it.converted ? it.out : it.src}" alt="">
+      <div class="info"><div class="name" title="${it.name}">${it.name}</div>
+      <div>${it.w}×${it.h}${it.converted ? ' → ' + it.outName.split('.').pop().toUpperCase() + ' (' + fmtSize(it.outSize) + ')' : ''}</div>
+      ${it.converted ? `<a class="dl" href="${it.out}" download="${it.outName}">скачать</a>` : ''}</div>`;
+    d.querySelector('.x').onclick = () => { items.splice(i,1); render(); };
+    grid.appendChild(d);
+  });
+}
+
+/* ---------- Конвертация ---------- */
+function targetDims(w, h){
+  const max = parseInt(maxSide.value) || 0;
+  if(max && Math.max(w,h) > max){
+    const k = max / Math.max(w,h);
+    return [Math.round(w*k), Math.round(h*k)];
+  }
+  return [w, h];
+}
+function convertOne(it){
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const [w,h] = targetDims(img.width, img.height);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      if(fmtSel.value === 'jpeg'){ ctx.fillStyle = '#fff'; ctx.fillRect(0,0,w,h); } // белый фон вместо прозрачности
+      ctx.drawImage(img, 0, 0, w, h);
+      const mime = 'image/' + fmtSel.value;
+      c.toBlob(blob => {
+        const ext = fmtSel.value === 'jpeg' ? 'jpg' : fmtSel.value;
+        const base = it.name.replace(/\.[^.]+$/, '');
+        it.out = URL.createObjectURL(blob);
+        it.outName = base + '.' + ext;
+        it.outW = w; it.outH = h; it.outSize = blob.size;
+        it.converted = true;
+        res();
+      }, mime, parseInt(quality.value)/100);
+    };
+    img.src = it.src;
+  });
+}
+async function convertAll(){
+  if(!items.length){ setStatus('Сначала добавьте фото'); return; }
+  $('qField').style.display = isJpegOnly() || fmtSel.value === 'webp' ? 'flex' : 'none';
+  progress.style.display = 'block';
+  for(let i = 0; i < items.length; i++){
+    await convertOne(items[i]);
+    progressBar.style.width = ((i+1)/items.length*100) + '%';
+    setStatus(`Конвертация: ${i+1} из ${items.length}…`);
+  }
+  progress.style.display = 'none'; progressBar.style.width = '0';
+  setStatus('Готово! Всё сконвертировано ✅');
+  render();
+}
+
+/* ---------- Скачивание ---------- */
+async function downloadAll(){
+  const ready = items.filter(i => i.converted);
+  if(!ready.length){ setStatus('Сначала нажмите «Конвертировать все»'); return; }
+  for(const it of ready){
+    const a = document.createElement('a');
+    a.href = it.out; a.download = it.outName;
+    document.body.appendChild(a); a.click(); a.remove();
+    await new Promise(r => setTimeout(r, 350)); // пауза, чтобы браузер не заблокировал загрузки
+  }
+  setStatus(`Скачивание ${ready.length} файлов запущено ⬇`);
+}
+
+/* ---------- PDF ---------- */
+function makePdf(){
+  const ready = items.filter(i => i.converted);
+  const list = ready.length ? ready : items; // если не конвертировали — берём оригиналы
+  if(!list.length){ setStatus('Сначала добавьте фото'); return; }
+  setStatus('Собираю PDF…');
+  const { jsPDF } = window.jspdf;
+  // Пересоберём картинки в JPEG для PDF (качество 92%), чтобы файл был компактным
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  let first = true;
+  let loaded = 0;
+  list.forEach(it => {
+    const img = new Image();
+    img.onload = () => {
+      const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight();
+      const margin = 24;
+      const k = Math.min((pw - margin*2) / img.width, (ph - margin*2) / img.height);
+      const w = img.width * k, h = img.height * k;
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0,0,c.width,c.height);
+      ctx.drawImage(img, 0, 0);
+      const data = c.toDataURL('image/jpeg', 0.92);
+      if(!first) doc.addPage();
+      first = false;
+      doc.addImage(data, 'JPEG', (pw - w)/2, (ph - h)/2, w, h);
+      loaded++;
+      if(loaded === list.length){
+        doc.save('photos.pdf');
+        setStatus(`PDF готов — ${list.length} стр. 📄`);
+      }
+    };
+    img.src = it.converted ? it.out : it.src;
+  });
+}
+
+/* ---------- Очистка ---------- */
+function clearAll(){
+  items.forEach(i => i.out && URL.revokeObjectURL(i.out));
+  items.length = 0;
+  render(); setStatus('Список очищен');
+}
+
+$('convertAll').onclick = convertAll;
+$('downloadAll').onclick = downloadAll;
+$('makePdf').onclick = makePdf;
+$('clearAll').onclick = clearAll;
+</script>
+</body>
+</html>
