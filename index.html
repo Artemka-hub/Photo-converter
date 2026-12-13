@@ -40,6 +40,14 @@
   .thumb .name{color:var(--text); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .thumb .x{position:absolute; top:6px; right:6px; background:rgba(0,0,0,.6); border:none; color:#fff; width:26px; height:26px; border-radius:50%; cursor:pointer; font-size:.9rem;}
   .thumb .x:hover{background:var(--danger);}
+  .thumb .num{position:absolute; top:6px; left:6px; background:var(--accent); color:#fff; border-radius:8px; font-size:.7rem; padding:2px 8px; font-weight:700; z-index:2;}
+  .thumb .mv{background:var(--card); border:1px solid #3a4270; color:var(--text); border-radius:8px; cursor:pointer; padding:3px 10px; font-size:.85rem;}
+  .thumb .mv:hover{background:var(--accent); border-color:var(--accent);}
+  .thumb .mv:disabled{opacity:.3; cursor:default;}
+  .thumb{cursor:grab;}
+  .thumb.dragging{opacity:.45; outline:2px dashed var(--accent);}
+  .thumb.drag-over{outline:2px solid var(--accent2);}
+  .mvrow{display:flex; gap:8px; justify-content:center; margin-top:6px;}
   .empty{color:var(--muted); text-align:center; padding:26px 0; font-size:.95rem;}
   .status{margin-top:12px; color:var(--accent2); font-size:.9rem; min-height:1.2em;}
   .progress{height:6px; background:var(--card2); border-radius:4px; overflow:hidden; margin-top:8px; display:none;}
@@ -90,6 +98,7 @@
   </div>
 
   <div class="card">
+    <p class="sub" style="margin-bottom:10px">Порядок в списке = порядок страниц в PDF. Меняйте фото местами кнопками ◀ ▶ или просто перетаскивайте карточки мышкой.</p>
     <div id="grid" class="empty">Пока пусто — добавьте фото 🙂</div>
   </div>
 </div>
@@ -137,6 +146,15 @@ drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
 function fmtSize(b){
   return b > 1048576 ? (b/1048576).toFixed(2)+' МБ' : Math.round(b/1024)+' КБ';
 }
+let dragIdx = null;
+
+function moveItem(from, to){
+  if(to < 0 || to >= items.length || from === to) return;
+  const [it] = items.splice(from, 1);
+  items.splice(to, 0, it);
+  render();
+}
+
 function render(){
   grid.classList.toggle('empty', !items.length);
   grid.innerHTML = '';
@@ -144,12 +162,37 @@ function render(){
   items.forEach((it, i) => {
     const d = document.createElement('div');
     d.className = 'thumb';
-    d.innerHTML = `<button class="x" title="Удалить">✕</button>
+    d.draggable = true;
+    d.innerHTML = `<span class="num">${i+1}</span><button class="x" title="Удалить">✕</button>
       <img src="${it.converted ? it.out : it.src}" alt="">
       <div class="info"><div class="name" title="${it.name}">${it.name}</div>
       <div>${it.w}×${it.h}${it.converted ? ' → ' + it.outName.split('.').pop().toUpperCase() + ' (' + fmtSize(it.outSize) + ')' : ''}</div>
-      ${it.converted ? `<a class="dl" href="${it.out}" download="${it.outName}">скачать</a>` : ''}</div>`;
+      ${it.converted ? `<a class="dl" href="${it.out}" download="${it.outName}">скачать</a>` : ''}
+      <div class="mvrow">
+        <button class="mv" title="Сдвинуть влево" ${i === 0 ? 'disabled' : ''}>◀</button>
+        <button class="mv" title="Сдвинуть вправо" ${i === items.length - 1 ? 'disabled' : ''}>▶</button>
+      </div></div>`;
     d.querySelector('.x').onclick = () => { items.splice(i,1); render(); };
+    const btns = d.querySelectorAll('.mv');
+    btns[0].onclick = () => moveItem(i, i - 1);
+    btns[1].onclick = () => moveItem(i, i + 1);
+    d.addEventListener('dragstart', e => {
+      dragIdx = i;
+      d.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    d.addEventListener('dragend', () => d.classList.remove('dragging'));
+    d.addEventListener('dragover', e => {
+      e.preventDefault();
+      if(dragIdx !== null && dragIdx !== i) d.classList.add('drag-over');
+    });
+    d.addEventListener('dragleave', () => d.classList.remove('drag-over'));
+    d.addEventListener('drop', e => {
+      e.preventDefault();
+      d.classList.remove('drag-over');
+      if(dragIdx !== null){ moveItem(dragIdx, i); dragIdx = null; }
+      else if(e.dataTransfer.files.length){ addFiles(e.dataTransfer.files); } // можно и файлы бросить на сетку
+    });
     grid.appendChild(d);
   });
 }
